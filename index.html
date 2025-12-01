@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>밴드 캐릭터 능력치 분석</title>
+    <!-- Tailwind CSS CDN --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- html2canvas 라이브러리 --><script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- Google Fonts --><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', 'Noto Sans KR', sans-serif;
+            background-color: #F3F4F6;
+            color: #1F2937;
+            /* 모바일 화면에서 전체 스크롤 방지 */
+            overflow: hidden; 
+            touch-action: none;
+        }
+
+        .app-card {
+            border-radius: 2rem;
+            box-shadow: 0 20px 60px -15px rgba(0,0,0,0.1);
+        }
+        
+        /* 커스텀 스크롤바 숨김 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .scale-btn { transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+        .scale-btn:active { transform: scale(0.96); }
+
+        /* 벤토 그리드 아이템 호버 효과 */
+        .bento-item { transition: transform 0.2s, box-shadow 0.2s; }
+        .bento-item:active { transform: scale(0.98); }
+
+        canvas { max-width: 100%; }
+        button { touch-action: manipulation; }
+        
+        /* 한글 텍스트 줄바꿈 방지 */
+        .word-keep-all { word-break: keep-all; overflow-wrap: break-word; } 
+
+        /* 비밀번호 입력 애니메이션 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .shake { animation: shake 0.3s ease-in-out; }
+    </style>
+</head>
+<!-- 화면 중앙 정렬 및 배경 고정 --><body class="h-[100dvh] w-screen flex items-center justify-center bg-gray-100 overflow-hidden">
+
+    <!-- App Container: 높이를 화면에 딱 맞추거나 최대 850px로 고정 --><div id="app" class="w-full max-w-[420px] h-full max-h-[100dvh] sm:h-[850px] sm:max-h-[95vh] bg-white relative sm:rounded-[2rem] overflow-hidden flex flex-col shadow-2xl">
+        <!-- App Content renders here --></div>
+
+    <script>
+        // --- 전역 데이터 및 상태 ---
+        const APP_STATE = {
+            PASSWORD_CHECK: 'PASSWORD_CHECK', // 비밀번호 확인 상태 추가
+            SESSION_SELECT: 'SESSION_SELECT',
+            TEST_IN_PROGRESS: 'TEST_IN_PROGRESS',
+            RESULT_VIEW: 'RESULT_VIEW'
+        };
+
+        // 초기 상태를 비밀번호 확인으로 변경
+        let currentState = APP_STATE.PASSWORD_CHECK;
+        let currentSession = null;
+        let currentQuestionIndex = 0;
+        let currentAnswers = [];
+        
+        let characterImage = null;
+        let characterName = "밴드맨";
+        let catchphrase = "최고의 연주를 들려줄게!";
+
+        const sessionData = {
+            'Vocal': {
+                name: '보컬', engName: 'Vocal',
+                theme: 'bg-purple-100 text-purple-600 border-purple-200',
+                activeColor: '#9333ea', lightColor: '#f3e8ff',
+                // 질문 데이터 유지
+                questions: [
+                    "음정 정확도(Pitch)를 항상 안정적으로 유지합니다.", "리듬을 정확히 따라가고 박자 실수가 적습니다.", "장시간 공연 중에도 호흡 조절이 흐트러지지 않습니다.", "성량 변화(다이내믹)를 자유자재로 표현합니다.", "고음역대 처리가 깔끔하고 힘이 실려 있습니다.", "저음역대에서도 안정적인 소리를 냅니다.", "비브라토를 원하는 대로 조절하며 구사할 수 있습니다.", "다양한 발성 테크닉(예: 스크래치, 벨팅)에 능숙합니다.", "벨팅과 믹스 보이스 구사에 능숙합니다.", "스크래치나 허스키 보이스를 자연스럽게 활용합니다.", "가성(팔세토)을 깨끗하고 안정적으로 낼 수 있습니다.", "다양한 강약 조절(다이내믹) 표현이 매우 풍부합니다.", "가사 전달력이 뛰어나 청중에게 명확히 메시지를 전달합니다.", "노래에 감정을 깊이 이입하여 표현합니다.", "즉흥적인 애드립이나 멜리스마에 능숙합니다.", "무대 매너와 카리스마로 청중을 압도합니다.", "관객 소통(멘트, 호응 유도)에 적극적이고 뛰어납니다.", "마이크를 사용하는 기술(거리, 각도)이 완벽합니다.", "모니터링 사운드를 빠르게 파악하고 조정할 수 있습니다.", "다양한 장르(락, 발라드, R&B 등)의 노래를 소화합니다.", "화음(하모니)을 듣고 바로 따라 부르거나 만들어낼 수 있습니다.", "멜로디를 들었을 때 그 의도와 흐름을 빠르게 해석합니다.", "청음만으로 복잡한 노래를 카피할 수 있습니다.", "음악 이론(화성학) 지식이 풍부합니다.", "가창 중 딕션(발음)이 정확하고 명료합니다。", "장시간 노래해도 목에 무리가 없고 지구력이 좋습니다。", "컨디션 관리를 위한 자신만의 루틴이 확실합니다。", "다른 세션의 연주와 완벽하게 조화됩니다。", "화성학 지식을 기반으로 즉흥적인 멜로디를 만듭니다。", "직접 작사 능력이 뛰어나며, 표현력이 좋습니다."
+                ],
+                axes: ['기본기', '테크닉', '이론/청음', '무대매너', '장비운용', '창작력'],
+                axisMap: [[0,1,2,3,24], [4,5,6,7,8,9,10], [20,21,22,23,28], [15,16,25,27], [17,18,19,26], [11,12,13,14,29]]
+            },
+            'Guitar': {
+                name: '기타', engName: 'Guitar',
+                theme: 'bg-lime-100 text-lime-700 border-lime-200',
+                activeColor: '#65a30d', lightColor: '#ecfccb',
+                questions: [
+                    "속주 및 정확한 연주가 가능하며 실수가 적습니다.", "피킹과 스트로크가 매우 안정적입니다.", "레가토(Hammer-on/Pull-off) 연주가 물 흐르듯 유려합니다.", "태핑(Tapping) 테크닉을 자유자재로 활용합니다.", "정확한 밴딩과 비브라토를 구사합니다.", "아르페지오를 빠르게 소화할 수 있습니다.", "오른손/왼손 뮤트 처리가 깔끔하여 잡음이 없습니다.", "클린톤 또는 어쿠스틱 기타 연주가 매우 뛰어납니다.", "하이브리드 피킹에 능숙합니다.", "다양하고 창의적인 코드 보이싱을 알고 있습니다.", "정확한 리듬 커팅과 그루브를 만들어냅니다.", "다양한 장르의 리듬 패턴을 완벽히 소화합니다。", "스케일 및 모드에 대한 이해가 깊습니다.", "복잡한 코드 진행 및 화성학 지식이 풍부합니다.", "즉흥 연주(솔로, 리듬)에 자신감이 있습니다.", "청음만으로 복잡한 기타 리프를 카피할 수 있습니다.", "멜로디 메이킹 및 솔로 구성에 뛰어납니다.", "작곡 또는 편곡 능력이 우수합니다.", "다양한 톤 메이킹(사운드 메이킹)에 능숙합니다.", "이펙터(페달) 활용 및 조작이 능숙합니다.", "앰프 설정에 대한 이해가 높아 원하는 소리를 만듭니다.", "장비 관리 및 예상치 못한 문제 해결에 능숙합니다.", "튜닝 속도가 빠르고 정확합니다.", "라이브 무대에서 퍼포먼스가 훌륭합니다。", "무대 동선과 이동성이 자연스럽습니다.", "솔로와 리듬 파트 전환이 매끄럽습니다.", "다른 세션과의 균형을 능동적으로 조절합니다.", "다이내믹(강약) 조절 능력이 뛰어납니다.", "특수 주법(슬라이드, 와미바 등)을 소화합니다。", "악보 또는 타브 악보 해석 속도가 빠릅니다."
+                ],
+                axes: ['피킹/리듬', '테크닉', '화성학', '솔로/표현', '톤/장비', '앙상블'],
+                axisMap: [[0,1,6,10,11,12], [2,3,4,5,8,28], [9,13,14,27,29], [7,15,23,25], [18,19,20,21,22], [16,17,23,24,26]]
+            },
+            'Bass': {
+                name: '베이스', engName: 'Bass',
+                theme: 'bg-blue-100 text-blue-600 border-blue-200',
+                activeColor: '#2563eb', lightColor: '#dbeafe',
+                questions: [
+                    "정확한 타이밍과 그루브로 밴드의 기반을 단단히 잡습니다.", "안정적인 핑거링(손가락) 연주가 가능합니다.", "피킹 시 정확도와 파워를 모두 갖추고 있습니다.", "슬랩 테크닉을 능숙하게 구사합니다.", "태핑이나 하모닉스를 활용할 수 있습니다.", "원치 않는 잡음을 뮤트/댐핑 처리하여 깔끔합니다.", "음정 및 프렛 포지션 정확도가 높습니다.", "워킹 베이스 라인 소화에 능숙합니다.", "솔로잉이나 필인(Fill-in) 구성이 창의적입니다.", "코드톤 및 아르페지오를 활용한 연주에 능합니다.", "스케일과 모드에 대한 이해가 깊습니다.", "다양한 장르의 리듬 패턴을 소화합니다.", "음악 전체에서 베이스의 핵심 역할을 정확히 이해합니다.", "드럼 세션과 완벽하게 조화를 이룹니다.", "기타/건반과의 화성적 조화를 이끌어냅니다.", "청음만으로 복잡한 베이스 라인을 카피합니다.", "창의적이고 기억에 남는 베이스 라인을 작곡합니다.", "원하는 톤 메이킹을 정확히 구현합니다.", "이펙터 활용 및 조작에 능숙합니다.", "앰프 셋업 및 조정에 능숙합니다.", "장비 관리 및 문제 해결 능력이 뛰어납니다.", "튜닝 속도가 빠르고 정확합니다.", "다이내믹(강약) 조절 능력이 뛰어납니다.", "무대 매너와 퍼포먼스가 훌륭합니다.", "악보 또는 타브 악보 해석 속도가 빠릅니다.", "서스테인(울림) 조절이 섬세합니다。", "뮤트와 오픈 스트링 전환이 매끄럽습니다。", "프레이징이 군더더기 없이 완결성이 높습니다。", "불필요한 음을 제거하고 꼭 필요한 음만 연주합니다.", "옥타브를 활용한 연주가 다채롭습니다."
+                ],
+                axes: ['그루브', '기본기', '테크닉', '화성학', '앙상블', '톤/창작'],
+                axisMap: [[0,6,7,22,23,26], [1,2,24,25,27], [3,4,5,8], [9,10,11,12,15], [13,14,28,29], [16,17,18,19,20,21]]
+            },
+            'Piano': {
+                name: '피아노', engName: 'Piano',
+                theme: 'bg-pink-100 text-pink-600 border-pink-200',
+                activeColor: '#db2777', lightColor: '#fce7f3',
+                questions: [
+                    "정확하고 안정적인 타건(터치)을 구사합니다.", "악보를 처음 봐도 빠르게 연주할 수 있습니다 (독보력).", "정확한 리듬 처리와 박자감이 좋습니다.", "양손 분리(독립) 및 협응력이 뛰어납니다.", "다양한 아르페지오를 소화합니다.", "옥타브 연주 속도가 빠르고 정확합니다.", "페달 사용을 섬세하게 조절할 수 있습니다.", "다양하고 세련된 코드 보이싱을 구사합니다.", "복잡한 화성학(텐션 코드 등)에 대한 이해가 깊습니다.", "스케일 및 모드를 자유롭게 활용합니다.", "즉흥 연주(솔로/반주)에 능숙합니다.", "청음 및 카피(따라 치기) 능력이 뛰어납.", "코드 진행을 빠르게 예측하고 대처합니다.", "멜로디 라인 메이킹에 능숙합니다.", "편곡 및 오케스트레이션 능력(다양한 소리 활용)이 우수합니다.", "다양한 건반 음색(패치)을 적절히 활용합니다.", "신디사이저 프로그래밍이나 사운드 디자인에 능숙합니다.", "패치/레이어 전환을 빠르게 처리합니다.", "미디 컨트롤러(피치벤드, 모듈레이션) 활용이 능숙합니다.", "장비 관리 및 연결(케이블링)에 능숙합니다.", "솔로 파트에서 뛰어난 표현력을 보여줍니다.", "반주 시 다이내믹(강약) 조절이 능숙합니다.", "곡의 분위기와 감성을 효과적으로 조성합니다.", "다른 세션과의 앙상블에 잘 어울립니다.", "솔로/리듬/화성 역할을 능숙하게 전환합니다.", "대위법적(Counterpoint) 사고를 연주에 적용합니다.", "리하모니제이션(화성 재구성) 능력이 뛰어납니다.", "다양한 장르의 스타일을 빠르게 소화합니다.", "터치 강도에 따른 음색 변화를 자유롭게 조절합니다。", "라이브 퍼포먼스 중 높은 집중력을 유지합니다."
+                ],
+                axes: ['기본기', '화성학', '즉흥/표현', '앙상블', '장비/음색', '창작/편곡'],
+                axisMap: [[0,2,3,5,28], [7,8,9,12,25,26], [4,6,10,20,21,22,29], [1,23,24,27], [15,16,17,18,19], [11,13,14]]
+            },
+            'Drums': {
+                name: '드럼', engName: 'Drums',
+                theme: 'bg-orange-100 text-orange-600 border-orange-200',
+                activeColor: '#ea580c', lightColor: '#ffedd5',
+                questions: [
+                    "정확한 메트로놈 싱크(박자 일치)를 유지합니다.", "연주 중 안정적인 템포를 유지하며 흔들림이 없습니다.", "스네어, 킥, 심벌의 파워와 음량 균형이 좋습니다.", "정확한 타점(스트로크 위치)을 구사합니다.", "고속 더블 스트로크(연타)가 가능합니다.", "풋 페달 컨트롤이 자유롭고 정교합니다.", "하이햇과 라이드 심벌의 뉘앙스 표현이 섬세합니다.", "복잡한 컴비네이션 필인(Fill-in)을 구사합니다.", "폴리리듬(엇박자)을 이해하고 연주에 적용합니다.", "싱코페이션(당김음)을 활용한 리듬을 능숙하게 구사합니다。", "다양한 장르의 그루브 패턴을 완벽히 소화합니다.", "곡의 브레이크(멈춤)와 스타트 타이밍이 정확합니다.", "다른 세션의 리듬 패턴을 빠르게 파악하고 이해합니다.", "베이스 세션과 유기적인 호흡으로 밴드를 이끌어갑니다.", "드럼 솔로 구성 능력과 실력이 뛰어납니다.", "음악의 다이내믹(강약) 변화를 드럼으로 효과적으로 조절합니다.", "장르별 드럼 스타일을 정확하게 소화합니다.", "청음만으로 복잡한 드럼 리듬을 카피합니다.", "드럼 세트 세팅 및 튜닝 능력이 뛰어납니다.", "마이킹(수음) 및 사운드 조절에 대한 지식이 있습니다.", "스틱 컨트롤 및 그립이 안정적입니다.", "브러시, 로드 등 특수 도구를 활용합니다.", "시차 적응(레이턴시)에 대한 감각이 뛰어납.", "악보 해석 속도가 빠릅。", "드럼 세트 변경 시 적응력이 뛰어납니다.", "무대 매너와 에너지로 청중에게 활력을 줍니다.", "곡의 구조를 완벽히 이해하고 적절히 기여합니다.", "장시간 연주에도 지치지 않는 지구력이 있습니다.", "창의적이고 독창적인 드럼 라인을 만들어냅니다.", "림샷/크로스 스틱 사용이 정확합니다."
+                ],
+                axes: ['안정성', '그루브', '테크닉', '앙상블', '톤/튜닝', '창작/이론'],
+                axisMap: [[0,1,2,3,22,27], [8,9,10,11,28], [4,5,6,7,20,21,29], [12,13,14,15,25,26], [16,17,18,19,24], [23,24,29]]
+            }
+        };
+
+        const sessionIcons = {
+            'Vocal': '🎤', 'Guitar': '🎸', 'Bass': '🎻', 'Piano': '🎹', 'Drums': '🥁'
+        };
+
+        const appElement = document.getElementById('app');
+
+        // 로컬 스토리지 키
+        const STORAGE_KEY_PREFIX = 'BAND_CHAR_ANALYSIS_';
+
+        // --- 렌더링 함수 ---
+
+        function renderApp() {
+            appElement.innerHTML = '';
+            
+            // 상태에 따른 분기 처리 추가
+            if (currentState === APP_STATE.PASSWORD_CHECK) {
+                renderPasswordCheck();
+            } else if (currentState === APP_STATE.SESSION_SELECT) {
+                renderSessionSelect();
+            } else if (currentState === APP_STATE.TEST_IN_PROGRESS) {
+                renderTestInProgress();
+            } else if (currentState === APP_STATE.RESULT_VIEW) {
+                renderResultView();
+                // DOM이 구성된 후 차트 그리기 실행
+                setTimeout(() => {
+                    const data = sessionData[currentSession];
+                    const stats = calculateStats(currentAnswers);
+                    drawRadarChart('radar-chart', stats, data.axes, data.activeColor, data.lightColor);
+                    updateCharacterInfoDisplay();
+                }, 50);
+            }
+        }
+
+        // 0. 비밀번호 확인 화면 (신규 추가)
+        function renderPasswordCheck() {
+            const content = `
+                <div class="h-full flex flex-col items-center justify-center p-8 bg-white text-center">
+                    <div class="mb-6 p-5 bg-gray-50 rounded-full text-gray-300">
+                        <!-- Lock Icon -->
+                        <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                    </div>
+                    
+                    <h1 class="text-2xl font-extrabold text-gray-900 mb-2 tracking-tight">Access Required</h1>
+                    <p class="text-gray-400 mb-8 text-sm font-medium word-keep-all">앱을 시작하려면 코드를 입력해주세요.</p>
+
+                    <div class="w-full max-w-[280px] space-y-4">
+                        <div class="relative">
+                            <input type="password" id="password-input"
+                                class="w-full px-4 py-4 rounded-2xl border-2 border-gray-100 bg-gray-50 text-center text-xl font-bold tracking-widest focus:border-gray-900 focus:bg-white focus:outline-none transition-all placeholder-gray-300"
+                                placeholder="CODE"
+                                maxlength="10"
+                                onkeypress="handlePasswordKey(event)"
+                            >
+                        </div>
+                        
+                        <button onclick="checkPassword()"
+                            class="w-full py-4 rounded-2xl bg-gray-900 text-white font-bold text-lg shadow-xl shadow-gray-200 hover:bg-gray-800 hover:shadow-lg transition-all active:scale-95">
+                            Enter
+                        </button>
+                        
+                        <div id="password-error" class="h-6 flex items-center justify-center opacity-0 transition-opacity duration-200">
+                             <span class="text-red-500 text-xs font-bold flex items-center gap-1">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                                코드가 일치하지 않습니다
+                             </span>
+                        </div>
+                    </div>
+                </div>
+            `;
+            appElement.innerHTML = content;
+            
+            // 입력창에 자동 포커스
+            setTimeout(() => {
+                const input = document.getElementById('password-input');
+                if(input) input.focus();
+            }, 100);
+        }
+
+        // 비밀번호 체크 로직
+        function checkPassword() {
+            const input = document.getElementById('password-input');
+            const errorDiv = document.getElementById('password-error');
+            const correctCode = "D8865";
+
+            if (input.value === correctCode) {
+                // 성공 시 메인 화면으로 전환
+                currentState = APP_STATE.SESSION_SELECT;
+                renderApp();
+            } else {
+                // 실패 시 에러 표시 및 흔들림 효과
+                errorDiv.classList.remove('opacity-0');
+                input.value = '';
+                input.focus();
+                
+                // 흔들림 애니메이션 클래스 추가 후 제거
+                input.classList.add('shake', 'border-red-200', 'bg-red-50');
+                setTimeout(() => {
+                    input.classList.remove('shake', 'border-red-200', 'bg-red-50');
+                }, 300);
+            }
+        }
+
+        // 엔터키 입력 처리
+        function handlePasswordKey(e) {
+            if (e.key === 'Enter') {
+                checkPassword();
+            }
+            // 입력 시 에러 메시지 숨김
+            const errorDiv = document.getElementById('password-error');
+            if (!errorDiv.classList.contains('opacity-0')) {
+                errorDiv.classList.add('opacity-0');
+            }
+        }
+
+
+        // 1. 세션 선택 화면
+        function renderSessionSelect() {
+            const sessions = Object.keys(sessionData);
+            
+            const content = `
+                <div class="h-full flex flex-col p-6 bg-white">
+                    
+                    <!-- 1. Header Area (높이 고정) --><div class="flex-none mb-6">
+                        <div class="flex items-center mb-4">
+                            <span class="p-2 rounded-full bg-gray-100 text-gray-500">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+                            </span>
+                            <span class="ml-2 font-bold text-gray-400 text-sm tracking-wider uppercase">Band Analysis</span>
+                        </div>
+                        <h1 class="text-3xl font-extrabold text-gray-900 leading-tight word-keep-all">
+                            어떤 포지션을<br>맡고 계신가요?
+                        </h1>
+                    </div>
+
+                    <!-- 2. Bento Grid Area (남은 공간 모두 사용) --><div class="flex-1 grid grid-cols-2 grid-rows-3 gap-3 min-h-0">
+                        
+                        <!-- 보컬 (가장 큼, 상단 전체) --><button onclick="startTest('Vocal')" 
+                            class="col-span-2 row-span-1 bento-item relative rounded-3xl bg-purple-100 text-purple-700 p-6 flex flex-col items-start justify-start overflow-hidden group border-2 border-transparent hover:border-purple-300">
+                            <div class="flex flex-col items-start z-10">
+                                <span class="font-extrabold text-3xl sm:text-4xl">보컬</span>
+                                <span class="text-base font-semibold opacity-80 mt-1">Vocal</span>
+                            </div>
+                            <!-- 아이콘을 절대 위치로 고정하여 텍스트 공간 침범 방지 --><div class="text-8xl absolute bottom-[-1rem] right-[-1rem] opacity-40 transform group-hover:scale-105 transition-transform duration-300">🎤</div>
+                        </button>
+
+                        <!-- 기타 (왼쪽) --><button onclick="startTest('Guitar')" 
+                            class="col-span-1 row-span-1 bento-item relative rounded-3xl bg-lime-100 text-lime-800 p-5 flex flex-col items-start justify-start group border-2 border-transparent hover:border-lime-300">
+                             <div class="flex flex-col items-start z-10">
+                                <span class="block font-extrabold text-xl">기타</span>
+                                <span class="block text-sm font-semibold opacity-70">Guitar</span>
+                             </div>
+                             <!-- 아이콘을 절대 위치로 고정 --><div class="text-4xl absolute bottom-3 right-3 opacity-80 transform group-hover:scale-105 transition-transform duration-300">🎸</div>
+                        </button>
+
+                        <!-- 베이스 (오른쪽) --><button onclick="startTest('Bass')" 
+                            class="col-span-1 row-span-1 bento-item relative rounded-3xl bg-blue-100 text-blue-700 p-5 flex flex-col items-start justify-start group border-2 border-transparent hover:border-blue-300">
+                             <div class="flex flex-col items-start z-10">
+                                <span class="block font-extrabold text-xl">베이스</span>
+                                <span class="block text-sm font-semibold opacity-70">Bass</span>
+                             </div>
+                             <!-- 아이콘을 절대 위치로 고정 --><div class="text-4xl absolute bottom-3 right-3 opacity-80 transform group-hover:scale-105 transition-transform duration-300">🎻</div>
+                        </button>
+
+                        <!-- 피아노 (왼쪽) --><button onclick="startTest('Piano')" 
+                            class="col-span-1 row-span-1 bento-item relative rounded-3xl bg-pink-100 text-pink-700 p-5 flex flex-col items-start justify-start group border-2 border-transparent hover:border-pink-300">
+                             <div class="flex flex-col items-start z-10">
+                                <span class="block font-extrabold text-xl">피아노</span>
+                                <span class="block text-sm font-semibold opacity-70">Keyboard</span>
+                             </div>
+                             <!-- 아이콘을 절대 위치로 고정 --><div class="text-4xl absolute bottom-3 right-3 opacity-80 transform group-hover:scale-105 transition-transform duration-300">🎹</div>
+                        </button>
+
+                        <!-- 드럼 (오른쪽) --><button onclick="startTest('Drums')" 
+                            class="col-span-1 row-span-1 bento-item relative rounded-3xl bg-orange-100 text-orange-700 p-5 flex flex-col items-start justify-start group border-2 border-transparent hover:border-orange-300">
+                             <div class="flex flex-col items-start z-10">
+                                <span class="block font-extrabold text-xl">드럼</span>
+                                <span class="block text-sm font-semibold opacity-70">Drums</span>
+                             </div>
+                             <!-- 아이콘을 절대 위치로 고정 --><div class="text-4xl absolute bottom-3 right-3 opacity-80 transform group-hover:scale-105 transition-transform duration-300">🥁</div>
+                        </button>
+                    </div>
+
+                    <!-- Footer Text --><div class="flex-none mt-4 text-center">
+                        <p class="text-xs text-gray-400 font-medium">선택 즉시 테스트가 시작됩니다</p>
+                    </div>
+                </div>
+            `;
+            appElement.innerHTML = content;
+        }
+
+        // 2. 테스트 진행 화면 (스크롤 최적화)
+        function renderTestInProgress() {
+            const data = sessionData[currentSession];
+            const totalQ = data.questions.length;
+            const currentQText = data.questions[currentQuestionIndex];
+            const progress = ((currentQuestionIndex + 1) / totalQ) * 100;
+            
+            // 이전 질문으로 돌아가기 버튼 표시 여부
+            const isFirstQuestion = currentQuestionIndex === 0;
+
+            const scales = [
+                { val: 1, label: '전혀 아님' },
+                { val: 2, label: '아님' },
+                { val: 3, label: '보통' },
+                { val: 4, label: '그렇다' },
+                { val: 5, label: '매우 그렇다' }
+            ];
+
+            const content = `
+                <div class="flex flex-col h-full bg-gray-50 relative">
+                    <!-- Top Bar --><div class="flex-none px-6 py-5 flex items-center justify-between bg-white z-10">
+                        <button onclick="goBack()" ${isFirstQuestion ? 'disabled' : ''} class="p-2 -ml-2 rounded-full hover:bg-gray-100 text-gray-600 ${isFirstQuestion ? 'opacity-30 cursor-not-allowed' : ''}">
+                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+                        </button>
+                        <div class="flex flex-col items-center">
+                            <span class="font-bold text-lg text-gray-900 leading-none">${data.name}</span>
+                            <span class="text-xs text-gray-400 font-medium mt-1">${currentQuestionIndex + 1} / ${totalQ}</span>
+                        </div>
+                        <!-- 홈 버튼 --><button onclick="goHome()" class="p-2 -mr-2 rounded-full hover:bg-gray-100 text-gray-600">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                        </button>
+                    </div>
+
+                    <!-- Progress Line --><div class="flex-none w-full h-1 bg-gray-100">
+                        <div class="h-full bg-gray-900 transition-all duration-300" style="width: ${progress}%"></div>
+                    </div>
+
+                    <!-- Scrollable Question Area --><div class="flex-1 overflow-y-auto no-scrollbar p-6 pb-20 flex flex-col">
+                        <!-- Question Card --><div class="flex-none bg-white rounded-[2rem] p-8 shadow-sm border border-gray-100 mb-6 min-h-[160px] flex flex-col justify-center items-center text-center">
+                            <span class="inline-block px-3 py-1 rounded-full ${data.theme} text-xs font-bold mb-3">
+                                Question ${currentQuestionIndex + 1}
+                            </span>
+                            <p class="text-xl sm:text-2xl font-bold text-gray-800 leading-snug word-keep-all">
+                                ${currentQText}
+                            </p>
+                        </div>
+
+                        <!-- Answer Buttons (Vertical Stack) --><div class="flex-1 flex flex-col justify-center space-y-3">
+                            ${scales.map((item) => {
+                                const isSelected = currentAnswers[currentQuestionIndex] === item.val;
+                                const activeClass = isSelected 
+                                    ? `bg-gray-900 text-white border-gray-900 shadow-md ring-2 ring-gray-900 ring-offset-2` 
+                                    : `bg-white text-gray-600 border-gray-200 hover:border-gray-400 hover:bg-gray-50`;
+
+                                return `
+                                    <button onclick="recordAnswer(${item.val})" class="w-full py-3.5 px-6 rounded-2xl border-2 flex items-center justify-between transition-all duration-200 scale-btn group ${activeClass}">
+                                        <span class="text-sm font-bold opacity-80">${item.label}</span>
+                                        <span class="text-lg font-black font-mono">${item.val}</span>
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+            appElement.innerHTML = content;
+        }
+
+        // 3. 결과 화면
+        function renderResultView() {
+            const data = sessionData[currentSession];
+            const stats = calculateStats(currentAnswers);
+            const themeColor = data.activeColor;
+            
+            // 축 레이블 및 값 표시
+            const axisElements = data.axes.map((axisName, index) => {
+                const score = stats.scores[index];
+                const scorePercent = score.toFixed(0);
+                
+                // 막대 색상 계산
+                const barColor = `background-color: ${themeColor}`;
+                
+                return `
+                    <div class="flex flex-col py-2">
+                        <div class="flex justify-between items-center mb-1">
+                            <!-- 수정: 텍스트 크기를 text-xs로 줄임 (text-sm -> text-xs) -->
+                            <span class="text-xs font-semibold text-gray-700">${axisName}</span>
+                            <!-- 수정: 텍스트 크기를 text-xs로 줄임 (text-sm -> text-xs) -->
+                            <span class="text-xs font-extrabold" style="color: ${themeColor};">${scorePercent}</span>
+                        </div>
+                        <div class="h-2 w-full rounded-full bg-gray-100 overflow-hidden">
+                            <div class="h-full rounded-full" style="${barColor}; width: ${scorePercent}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            
+            const content = `
+                <div class="h-full flex flex-col bg-gray-50 overflow-hidden">
+                    <!-- Header --><div class="flex-none px-6 py-5 flex justify-between items-center bg-white border-b border-gray-100 z-10">
+                        <h1 class="text-xl font-extrabold text-gray-900">분석 결과</h1>
+                        <button onclick="exportResultAsImage()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-100 text-xs font-bold text-gray-600 hover:bg-gray-200 transition">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            저장
+                        </button>
+                    </div>
+
+                    <!-- Scrollable Content --><div class="flex-1 overflow-y-auto no-scrollbar bg-gray-50 relative">
+                        <!-- Capture Area --><div id="result-capture-area" class="px-6 py-6 pb-24 bg-gray-50 min-h-full">
+                            
+                            <!-- Profile Section -->
+                            <div class="bg-white rounded-[2rem] p-5 shadow-sm border border-gray-100 mb-4 flex items-center gap-4">
+                                <!-- 수정: 이미지 컨테이너 크기를 w-24 h-24로 키워 시인성 향상 -->
+                                <div class="relative w-24 h-24 flex-shrink-0 cursor-pointer group" onclick="triggerFileInput()">
+                                    <input type="file" id="image-upload" accept="image/*" class="hidden" onchange="handleFileSelect(event)">
+                                    <div id="char-image-display" class="w-full h-full rounded-full overflow-hidden border-2 border-gray-100 bg-gray-100 flex items-center justify-center text-3xl">
+                                        ${characterImage 
+                                            ? `<img src="${characterImage}" class="w-full h-full object-cover">` 
+                                            : `😎`}
+                                    </div>
+                                    <div class="absolute inset-0 rounded-full bg-black bg-opacity-0 group-hover:bg-opacity-20 flex items-center justify-center transition duration-300">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-white opacity-0 group-hover:opacity-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5l-3.5 3.5 6 6 3.5-3.5z"/><path d="M19 14l-6 6"/><path d="M8 8H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+                                    </div>
+                                </div>
+                                <div class="flex-1">
+                                    <div class="flex items-center gap-2 mb-1">
+                                        <span class="text-xl font-extrabold text-gray-900" id="char-name-display" contenteditable="true" onblur="updateCharacterName(this.innerText)">${characterName}</span>
+                                        <!-- 수정: html2canvas 캡처 시 레이아웃 깨짐 방지를 위한 스타일 적용 -->
+                                        <span class="inline-block px-3 py-0.5 rounded-full text-xs font-bold align-middle leading-tight" style="color: ${themeColor}; background-color: ${data.lightColor}; display: inline-block;">${data.name}</span>
+                                    </div>
+                                    <p class="text-sm text-gray-500 word-keep-all" id="char-catchphrase-display" contenteditable="true" onblur="updateCatchphrase(this.innerText)">${catchphrase}</p>
+                                </div>
+                            </div>
+
+                            <!-- Radar Chart Section --><div class="bg-white rounded-[2rem] p-5 shadow-sm border border-gray-100 mb-4">
+                                <h2 class="text-lg font-extrabold text-gray-900 mb-4 border-b pb-2 border-gray-100">능력치 레이더 분석</h2>
+                                <!-- 수정: 캔버스 너비와 높이를 약간 늘림 -->
+                                <canvas id="radar-chart" width="320" height="320" class="mx-auto"></canvas>
+                            </div>
+
+                            <!-- Score Bars Section --><div class="bg-white rounded-[2rem] p-5 shadow-sm border border-gray-100">
+                                <h2 class="text-lg font-extrabold text-gray-900 mb-2 border-b pb-2 border-gray-100">세부 스코어 (Max 100)</h2>
+                                ${axisElements}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Fixed Footer --><div class="flex-none p-4 bg-white border-t border-gray-100 absolute bottom-0 w-full">
+                         <button onclick="goHome()" class="w-full py-3 rounded-2xl bg-gray-900 text-white font-bold text-lg scale-btn shadow-lg hover:bg-gray-800 transition-colors">
+                            다시 테스트하기
+                        </button>
+                    </div>
+                </div>
+            `;
+            appElement.innerHTML = content;
+        }
+
+        // --- 기능 함수 ---
+
+        // 상태 초기화 및 테스트 시작
+        function startTest(sessionKey) {
+            currentSession = sessionKey;
+            currentState = APP_STATE.TEST_IN_PROGRESS;
+            currentQuestionIndex = 0;
+            // ************ 수정 사항 적용: 새로운 테스트 시작 시 답변 기록을 완전히 초기화합니다. ************
+            currentAnswers = []; 
+            // 로컬 데이터 로드 (캐릭터 이름/이미지 복원용)
+            loadCharacterInfoLocally(sessionKey);
+            renderApp();
+        }
+        
+        // 이전 질문으로 이동
+        function goBack() {
+            if (currentQuestionIndex > 0) {
+                currentQuestionIndex--;
+                renderApp();
+            } else {
+                // 첫 질문에서 뒤로 가기 시 세션 선택 화면으로 이동
+                goHome();
+            }
+        }
+        
+        // 홈 화면으로 이동 (테스트 초기화)
+        function goHome() {
+            currentState = APP_STATE.SESSION_SELECT;
+            currentSession = null;
+            currentQuestionIndex = 0;
+            currentAnswers = [];
+            // 캐릭터 정보는 초기화하지 않고 그대로 유지
+            // characterImage = null;
+            // characterName = "밴드맨";
+            // catchphrase = "최고의 연주를 들려줄게!";
+            renderApp();
+        }
+
+        // 답변 기록 및 다음 질문으로 이동
+        function recordAnswer(score) {
+            currentAnswers[currentQuestionIndex] = score;
+            
+            if (currentQuestionIndex < sessionData[currentSession].questions.length - 1) {
+                currentQuestionIndex++;
+                renderApp();
+            } else {
+                // 테스트 완료
+                currentState = APP_STATE.RESULT_VIEW;
+                saveResultLocally(currentSession); // 결과 저장
+                renderApp();
+            }
+        }
+
+        // 능력치 계산 (Max 100점 스케일)
+        function calculateStats(answers) {
+            if (!currentSession || answers.length === 0) return { avgScore: 0, scores: [] };
+
+            const data = sessionData[currentSession];
+            const stats = [];
+            let totalScore = 0;
+            let totalQuestionsCount = 0;
+
+            data.axisMap.forEach((qIndices) => {
+                let axisSum = 0;
+                let axisCount = 0;
+                
+                qIndices.forEach(qIndex => {
+                    const answer = answers[qIndex];
+                    if (answer !== undefined) {
+                        axisSum += answer;
+                        axisCount++;
+                        // 전체 합산에도 기여
+                        totalScore += answer;
+                        totalQuestionsCount++;
+                    }
+                });
+                
+                // 5점 만점 평균을 100점 만점 점수로 변환 (max score of 5 -> 100)
+                const axisAverage = axisCount > 0 ? axisSum / axisCount : 0;
+                const scaledScore = (axisAverage / 5) * 100;
+                stats.push(scaledScore);
+            });
+
+            const overallAverage = totalQuestionsCount > 0 ? totalScore / totalQuestionsCount : 0;
+            const overallScaledScore = (overallAverage / 5) * 100;
+
+            return { 
+                avgScore: overallScaledScore, 
+                scores: stats 
+            };
+        }
+
+        // 레이더 차트 그리기
+        function drawRadarChart(canvasId, stats, axes, themeColor, lightColor) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) return;
+
+            const ctx = canvas.getContext('2d');
+            const numAxes = axes.length;
+            const angle = (Math.PI * 2) / numAxes;
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            // 수정: 차트 크기를 줄여(0.75 -> 0.65) 텍스트와 간격 확보
+            const maxRadius = (Math.min(canvas.width, canvas.height) / 2) * 0.65;
+            const scores = stats.scores; // 100점 만점 점수 배열
+
+            // 캔버스 초기화
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 보조선 (그리드) 그리기 - 5단계
+            for (let i = 1; i <= 5; i++) {
+                const radius = (i / 5) * maxRadius;
+                ctx.beginPath();
+                for (let j = 0; j < numAxes; j++) {
+                    const x = centerX + radius * Math.cos(angle * j - Math.PI / 2);
+                    const y = centerY + radius * Math.sin(angle * j - Math.PI / 2);
+                    if (j === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.strokeStyle = lightColor;
+                ctx.lineWidth = i === 5 ? 2 : 1; // 가장 바깥쪽 선을 두껍게
+                ctx.stroke();
+            }
+            
+            // 축 선 그리기
+            ctx.strokeStyle = '#E5E7EB';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([5, 5]); // 점선
+            for (let i = 0; i < numAxes; i++) {
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                const x = centerX + maxRadius * Math.cos(angle * i - Math.PI / 2);
+                const y = centerY + maxRadius * Math.sin(angle * i - Math.PI / 2);
+                ctx.lineTo(x, y);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]); // 점선 해제
+
+            // 데이터 영역 그리기
+            ctx.beginPath();
+            ctx.fillStyle = hexToRgba(themeColor, 0.5); // 50% 투명도
+            ctx.strokeStyle = themeColor;
+            ctx.lineWidth = 3;
+
+            scores.forEach((score, i) => {
+                const radius = (score / 100) * maxRadius;
+                const x = centerX + radius * Math.cos(angle * i - Math.PI / 2);
+                const y = centerY + radius * Math.sin(angle * i - Math.PI / 2);
+                
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 꼭짓점 원 그리기 (매우 작은 원)
+            ctx.fillStyle = themeColor;
+            scores.forEach((score, i) => {
+                const radius = (score / 100) * maxRadius;
+                const x = centerX + radius * Math.cos(angle * i - Math.PI / 2);
+                const y = centerY + radius * Math.sin(angle * i - Math.PI / 2);
+                
+                ctx.beginPath();
+                ctx.arc(x, y, 3, 0, Math.PI * 2); // 꼭짓점 원 크기 3px
+                ctx.fill();
+            });
+
+            // 축 레이블 그리기
+            ctx.fillStyle = '#1F2937';
+            ctx.font = '700 12px "Noto Sans KR", sans-serif'; // Noto Sans KR 폰트, 굵게
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            axes.forEach((axisName, i) => {
+                // 수정: 차트 크기 축소로 인해 레이블 간격(15 -> 20) 약간 증가
+                const labelOffset = maxRadius + 20; 
+                const x = centerX + labelOffset * Math.cos(angle * i - Math.PI / 2);
+                const y = centerY + labelOffset * Math.sin(angle * i - Math.PI / 2);
+                
+                ctx.fillText(axisName, x, y);
+            });
+        }
+
+        // Hex 색상을 RGBA로 변환하는 헬퍼 함수
+        function hexToRgba(hex, alpha) {
+            const r = parseInt(hex.slice(1, 3), 16);
+            const g = parseInt(hex.slice(3, 5), 16);
+            const b = parseInt(hex.slice(5, 7), 16);
+            return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        }
+
+        // 이미지 파일 선택 트리거
+        function triggerFileInput() {
+            document.getElementById('image-upload').click();
+        }
+
+        // 이미지 파일 처리
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    characterImage = e.target.result;
+                    document.getElementById('char-image-display').innerHTML = 
+                        `<img src="${characterImage}" class="w-full h-full object-cover">`;
+                    saveResultLocally(currentSession); // 이미지 변경 시에도 저장
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+        
+        // 캐릭터 이름 업데이트
+        function updateCharacterName(newName) {
+            characterName = newName || "밴드맨";
+            saveResultLocally(currentSession);
+        }
+
+        // 캐치프레이즈 업데이트
+        function updateCatchphrase(newCatchphrase) {
+            catchphrase = newCatchphrase || "최고의 연주를 들려줄게!";
+            saveResultLocally(currentSession);
+        }
+
+        // 캡처 영역 업데이트 (이름/문구 변경 시 결과 화면에서 즉시 반영)
+        function updateCharacterInfoDisplay() {
+            const nameEl = document.getElementById('char-name-display');
+            const catchphraseEl = document.getElementById('char-catchphrase-display');
+            
+            if (nameEl) nameEl.innerText = characterName;
+            if (catchphraseEl) catchphraseEl.innerText = catchphrase;
+        }
+
+        // 결과 화면을 이미지로 저장
+        async function exportResultAsImage() {
+            const captureArea = document.getElementById('result-capture-area');
+            const originalScrollY = appElement.scrollTop;
+            
+            // 스크롤을 맨 위로 이동하여 캡처 정확도 향상
+            appElement.scrollTop = 0;
+
+            try {
+                // html2canvas 옵션: 스케일(2배) 및 스크롤 핸들링
+                const canvas = await html2canvas(captureArea, {
+                    scale: 2, // 고해상도 이미지 생성
+                    useCORS: true,
+                    allowTaint: true,
+                    backgroundColor: '#F3F4F6' // 배경색을 캡처 영역과 동일하게 설정
+                });
+
+                // 이미지 데이터 URL 획득
+                const imageURL = canvas.toDataURL('image/png');
+
+                // 다운로드 링크 생성 및 클릭
+                const link = document.createElement('a');
+                link.href = imageURL;
+                link.download = `${currentSession}_${characterName}_밴드능력치.png`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+            } catch (error) {
+                console.error("Image capture failed:", error);
+            } finally {
+                 // 원래 스크롤 위치 복원
+                 appElement.scrollTop = originalScrollY;
+            }
+        }
+
+        // 로컬 스토리지에 결과 저장 (답변, 이름, 이미지 모두 포함)
+        function saveResultLocally(sessionKey) {
+            try {
+                const dataToSave = {
+                    answers: currentAnswers,
+                    characterName: characterName,
+                    catchphrase: catchphrase,
+                    characterImage: characterImage
+                };
+                localStorage.setItem(STORAGE_KEY_PREFIX + sessionKey, JSON.stringify(dataToSave));
+            } catch (e) {
+                console.error("Failed to save result locally:", e);
+            }
+        }
+
+        // 로컬 스토리지에서 캐릭터 정보(이름/이미지) 로드 (테스트 시작 시)
+        function loadCharacterInfoLocally(sessionKey) {
+            try {
+                const storedData = localStorage.getItem(STORAGE_KEY_PREFIX + sessionKey);
+                if (storedData) {
+                    const data = JSON.parse(storedData);
+                    // 답변 기록은 초기화했으므로, 캐릭터 정보만 가져와 복원합니다.
+                    characterName = data.characterName || "밴드맨";
+                    catchphrase = data.catchphrase || "최고의 연주를 들려줄게!";
+                    characterImage = data.characterImage || null;
+                } else {
+                    // 데이터가 없으면 기본값 설정
+                    characterName = "밴드맨";
+                    catchphrase = "최고의 연주를 들려줄게!";
+                    characterImage = null;
+                }
+            } catch (e) {
+                console.error("Failed to load result locally:", e);
+                // 로드 실패 시 초기 상태 유지
+            }
+        }
+
+        // 앱 시작
+        document.addEventListener('DOMContentLoaded', () => {
+            renderApp();
+        });
+    </script>
+</body>
+</html>
